@@ -3,3 +3,4 @@
 # part of the Python standard library and must NOT be installed via pip.
 requests>=2.32.2
 scapy>=2.5.0
+cryptography>=42.0.0

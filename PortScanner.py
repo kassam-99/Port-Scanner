@@ -9,6 +9,7 @@ from typing import Dict, List, Optional, Tuple
 import ipaddress
 import requests
 import scapy.all as scapy
+from cryptography import x509
 from ReportGenerator import Report_Generator
 
 
@@ -300,6 +301,7 @@ class PortScanner(NetworkConfig):
         self.discovered_ports: List[Dict] = []
         self.queue = Queue()
         self.results: List[int] = []
+        self.port_states: Dict[int, str] = {}
         self.logfile = "scan_log.txt"
         self.lock = threading.Lock()
 
@@ -578,11 +580,20 @@ class PortScanner(NetworkConfig):
     def get_ssl_certificate(self, target: str, port: int = 443) -> Dict:
         """Retrieve SSL certificate details."""
         try:
-            context = ssl._create_unverified_context()  # Use unverified context to avoid verify failures
+            # An unverified context is used so self-signed / hostname-mismatched
+            # certs (common on internal hosts) still yield a certificate. Under an
+            # unverified context getpeercert() returns {}, so the DER form is
+            # fetched and parsed with `cryptography` to extract the issuer as a
+            # flat list of [name, value] pairs.
+            context = ssl._create_unverified_context()
             with socket.create_connection((target, port), timeout=self.timeout) as sock:
                 with context.wrap_socket(sock, server_hostname=target) as ssock:
-                    cert = ssock.getpeercert()
-                    return {"issuer": cert.get("issuer", [])}
+                    der = ssock.getpeercert(binary_form=True)
+            if not der:
+                return {"issuer": "Unknown"}
+            cert = x509.load_der_x509_certificate(der)
+            issuer = [[attr.rfc4514_attribute_name, attr.value] for attr in cert.issuer]
+            return {"issuer": issuer}
         except Exception as e:
             self.log(f"SSL cert error for {target}:{port} - {e}")
             return {"issuer": "Unknown"}
@@ -684,6 +695,9 @@ class PortScanner(NetworkConfig):
                     continue
 
                 with self.lock:
+                    # Record the actual state produced by the selected technique
+                    # so scan_target() can build the report without re-scanning.
+                    self.port_states[port] = state
                     if state == "open" and port not in self.results:
                         self.results.append(port)
                         self.log(f"{target}:{port} is open ({scan_type})")
@@ -705,6 +719,7 @@ class PortScanner(NetworkConfig):
         """Scan a single target."""
         try:
             self.results = []
+            self.port_states = {}
             ports_list = self.parse_ports()
             for port in ports_list:
                 self.queue.put(port)
@@ -729,15 +744,17 @@ class PortScanner(NetworkConfig):
                 "Geolocation": self.get_geolocation(target),
                 "Ports": {}
             }
+            # Build the report from the states actually recorded by worker() for
+            # the selected scan_type, rather than re-scanning each port (which
+            # previously overrode ack/window/fin/xmas/null results with a fresh
+            # connect/syn scan and double-scanned closed ports).
             for port in ports_list:
-                if port in self.results:
-                    state = "open"
-                    service = self.service_version(target, port)
-                else:
-                    state = self.syn_scan(target, port) if scan_type == "syn" else ("closed" if not self.connect_scan(target, port) else "open")
-                    service = "Unknown" if state != "open" else self.service_version(target, port)
+                state = self.port_states.get(port, "unknown")
+                service = self.service_version(target, port) if state == "open" else "Unknown"
                 host_info["Ports"][port] = {"State": state, "Service": service}
-            if scan_type == "syn" and 443 in self.results:
+            # Retrieve the SSL certificate whenever a TLS port is found open,
+            # independent of the scan technique used.
+            if 443 in self.results:
                 host_info["SSL"] = self.get_ssl_certificate(target)
             return host_info
         except Exception as e:

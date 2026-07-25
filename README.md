@@ -68,7 +68,8 @@ target you scan.
 ## Requirements
 
 - Python 3.8+
-- Third-party packages (see `requirements.txt`): `requests`, `scapy`.
+- Third-party packages (see `requirements.txt`): `requests`, `scapy`,
+  `cryptography` (used to parse SSL certificate issuers).
   Everything else used (`socket`, `ssl`, `ipaddress`, `threading`, `queue`,
   `csv`, `json`, ...) is part of the Python standard library and does **not**
   need to be installed.
@@ -112,7 +113,7 @@ The tool runs an interactive menu:
 | Parameter   | Description | Example values |
 |-------------|-------------|----------------|
 | Targets     | IP, domain, CIDR subnet, comma-separated list, or `file:hosts.txt` | `127.0.0.1`, `example.com`, `192.168.1.0/24` |
-| Ports       | Comma list, ranges, named services, or keywords | `80,443`, `1-1024`, `http,ssh`, `all_common_ports`, `full_range`, `well_known`, `registered`, `dynamic` |
+| Ports       | Comma list, ranges, named services, or keywords | `80,443`, `1-1024`, `http,ssh`, `all`, `all_tcp_only`, `all_udp_only`, `all_common_ports`, `full_range`, `well_known`, `registered`, `dynamic` / `private` |
 | Transport   | Transport layer | `tcp`, `udp`, `all` |
 | Scan type   | Scan technique | `connect`, `syn`, `ack`, `window`, `fin`, `xmas`, `null`, `all` |
 | Timeout     | Per-probe timeout in seconds | `2` |
@@ -143,13 +144,16 @@ Targets can also be loaded from a file (one host per line):
 
 ## Reports
 
-When "Save report to file" is enabled, the scanner writes three files:
+When "Save report to file" is enabled, the scanner writes three reports (CSV,
+TXT, and JSON). For each one it prompts interactively for a filename; press
+Enter to accept the default:
 
 - `ReportCSV.csv`
 - `ReportText.txt`
 - `ReportJSON.json`
 
-(Existing files are never overwritten; a numeric suffix is appended.)
+(Existing files are never overwritten; a numeric suffix such as `ReportCSV(1).csv`
+is appended.)
 
 ---
 

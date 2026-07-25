@@ -6,6 +6,24 @@ open TCP/UDP ports, grabs service banners, performs basic OS and service-version
 detection, retrieves SSL certificate details, and generates reports in CSV, TXT,
 and JSON formats.
 
+## Scan Flow
+
+```mermaid
+flowchart TD
+    A[Target input<br/>IP / domain / CIDR / file:hosts.txt] --> B[Target resolution<br/>DNS lookup / ARP discovery]
+    B --> C[Port parsing<br/>lists, ranges, named services, keywords]
+    C --> D{Scan engine}
+    D -->|connect| E[TCP connect scan<br/>no root required]
+    D -->|SYN| F[SYN scan<br/>scapy raw packets]
+    D -->|ACK / Window / FIN / Xmas / NULL| G[Other scapy raw scans<br/>root required]
+    E --> H[Banner grab & detection<br/>service/version, OS, SSL cert, geolocation]
+    F --> H
+    G --> H
+    H --> I{Save report?}
+    I -->|yes| J[Report generator<br/>CSV / TXT / JSON]
+    I -->|no| K[Console output]
+```
+
 ---
 
 ## Authorized Use Only / Disclaimer
@@ -73,11 +91,11 @@ Install dependencies:
 
 Run the scanner:
 
-    python PortScanner.py
+    python3 PortScanner.py
 
 Raw-packet scan types require elevated privileges, e.g.:
 
-    sudo python PortScanner.py
+    sudo python3 PortScanner.py
 
 ---
 
@@ -105,7 +123,7 @@ The tool runs an interactive menu:
 
 ### Example (authorized localhost scan)
 
-    $ python PortScanner.py
+    $ python3 PortScanner.py
     [>] Enter your choice: 1
     [>] Targets: 127.0.0.1
     [>] Ports: 22,80,443
@@ -132,6 +150,14 @@ When "Save report to file" is enabled, the scanner writes three files:
 - `ReportJSON.json`
 
 (Existing files are never overwritten; a numeric suffix is appended.)
+
+---
+
+## Screenshots
+
+<!-- Add a screenshot of an authorized scan here once available:
+![PortScanner interactive scan](docs/screenshots/scan-demo.png)
+-->
 
 ---
 

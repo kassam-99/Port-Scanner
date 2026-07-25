@@ -1,0 +1,26 @@
+# docker-compose for PortScanner — reproducible dependency environment.
+#
+# NOTE: This is for reproducible dependencies, NOT for isolation. The scanner's
+# raw-packet scans (SYN/ACK/Window/FIN/Xmas/NULL), ARP host discovery, MAC
+# lookup and OS detection use scapy raw sockets, which need host networking plus
+# the NET_RAW / NET_ADMIN capabilities. The `connect` scan works without them.
+#
+# PortScanner is an INTERACTIVE menu-driven CLI, so run it attached to a TTY:
+#     docker compose run --rm portscanner
+# (`docker compose up` will start it, but you must attach for the menu prompts).
+
+services:
+  portscanner:
+    build: .
+    image: port-scanner
+    # Host networking is required for raw-socket scans and ARP discovery.
+    network_mode: host
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    # Interactive menu needs stdin + a TTY.
+    stdin_open: true
+    tty: true
+    # Persist generated CSV/TXT/JSON reports and the scan log on the host.
+    volumes:
+      - ./reports:/app/reports

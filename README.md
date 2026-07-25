@@ -100,6 +100,55 @@ Raw-packet scan types require elevated privileges, e.g.:
 
 ---
 
+## Running with Docker
+
+A `Dockerfile` is provided to give a **reproducible dependency environment**
+(`python:3.12-slim` plus `libpcap`, `iproute2`, `ping`, `net-tools`, and the
+pinned Python packages). This is important because scapy's raw-packet scans are
+sensitive to the underlying libpcap / networking tooling.
+
+> **Note:** Docker here is used for **reproducible dependencies, not for
+> isolation.** Raw-socket scanning requires host networking and elevated
+> capabilities (below), so the container is *not* sandboxed from your network.
+> The **Authorized Use Only** disclaimer above applies in full: only scan hosts
+> you own or are explicitly authorized to test.
+
+### Build
+
+    docker build -t port-scanner .
+
+### Run (interactive)
+
+Raw-packet scans (`syn`/`ack`/`window`/`fin`/`xmas`/`null`), ARP host discovery,
+MAC lookup and OS detection need host networking plus the `NET_RAW` /
+`NET_ADMIN` capabilities:
+
+    docker run --rm -it --net=host --cap-add=NET_RAW --cap-add=NET_ADMIN port-scanner
+
+The `-it` flags are required because the tool presents an interactive menu.
+
+To persist the generated CSV/TXT/JSON reports on your host, mount a volume onto
+the working directory:
+
+    docker run --rm -it --net=host --cap-add=NET_RAW --cap-add=NET_ADMIN \
+        -v "$(pwd)/reports:/app/reports" port-scanner
+
+(When prompted for a report filename, prefix it with `reports/`, e.g.
+`reports/ReportJSON`, so the file lands in the mounted volume.)
+
+The `connect` scan type works without raw capabilities, but `--net=host` is still
+recommended so the container can reach your intended targets directly.
+
+### Using docker compose
+
+A `docker-compose.yml` is included with the host networking, capabilities, TTY,
+and reports volume already configured. Because the tool is interactive, use
+`run` so the menu is attached to your terminal:
+
+    docker compose run --rm portscanner
+
+---
+
 ## Usage
 
 The tool runs an interactive menu:

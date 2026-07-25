@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Editor / IDE
+.vscode/
+.idea/
+
+# Logs and generated scan reports
+*.log
+scan_log.txt
+ReportCSV*.csv
+ReportText*.txt
+ReportJSON*.json

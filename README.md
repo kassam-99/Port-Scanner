@@ -1,41 +1,147 @@
 # Port-Scanner
-Offers extensive network scanning capabilities.
 
-PortScanner is a Python tool designed for network port scanning, information gathering, and reporting. It provides a comprehensive set of functionalities for scanning target hosts, detecting open ports, fetching banners, performing SSL certificate retrieval, and more.
+PortScanner is a Python-based network reconnaissance utility for **authorized
+security testing, administration, and education**. It scans target hosts for
+open TCP/UDP ports, grabs service banners, performs basic OS and service-version
+detection, retrieves SSL certificate details, and generates reports in CSV, TXT,
+and JSON formats.
 
-## Key Features:
+---
 
-1. **Port Scanning:** Scan target hosts for open TCP and UDP ports using specified transport layers.
-2. **Banner Grabbing:** Retrieve banners from open ports to gather information about services running on target hosts.
-3. **Geolocation:** Fetch geolocation data for target IP addresses to determine their physical location.
-4. **OS Detection:** Perform operating system detection on target hosts based on TTL values in received packets.
-5. **Service Version Detection:** Identify service versions running on open ports to determine specific software and protocols.
-6. **SSL Certificate Retrieval:** Fetch SSL certificates from target hosts to analyze their security configurations.
-7. **Customizable Options:** Customize scanning parameters such as timeout, retries, verbosity, and saving scan results to files.
+## Authorized Use Only / Disclaimer
 
+This tool is intended **exclusively** for use against systems and networks that
+you own or for which you have **explicit, written authorization** to test.
+Port scanning and network reconnaissance of systems without permission may be
+**illegal** in many jurisdictions and may violate acceptable-use policies.
 
+- Use this software for **educational purposes, lab environments, and authorized
+  penetration testing / network administration** only.
+- You are solely responsible for complying with all applicable local, national,
+  and international laws.
+- The author and contributors accept **no liability** for misuse or for any
+  damage caused by this program.
 
-**Contributing:**
+By using this tool you agree that you have the necessary authorization for any
+target you scan.
 
-Contributions, bug reports, and feature requests are welcome! Feel free to fork the repository, make your changes, and submit a pull request.
+---
 
+## Features
 
+1. **Port Scanning** — TCP connect scans plus raw-packet SYN, ACK, Window, FIN,
+   Xmas, and NULL scans (raw-packet scans require root/administrator
+   privileges).
+2. **Banner Grabbing** — Retrieve banners from open TCP ports and selected UDP
+   services (SNMP, NTP, DNS).
+3. **Service & Version Detection** — Best-effort service identification from
+   banners and the system services database.
+4. **OS Detection** — Basic TTL/window-based fingerprinting.
+5. **SSL Certificate Retrieval** — Inspect certificate issuer details on TLS
+   services.
+6. **Geolocation** — Optional IP geolocation lookup (uses the public
+   `ip-api.com` service).
+7. **Host Discovery** — ARP-based discovery for local subnets (CIDR input).
+8. **Reporting** — Export results as CSV, TXT, and JSON.
+9. **Nmap-style timing templates** — `T0` (paranoid) through `T5` (insane).
 
-### Getting Started
+---
 
-Clone the repository.
-    
+## Requirements
+
+- Python 3.8+
+- Third-party packages (see `requirements.txt`): `requests`, `scapy`.
+  Everything else used (`socket`, `ssl`, `ipaddress`, `threading`, `queue`,
+  `csv`, `json`, ...) is part of the Python standard library and does **not**
+  need to be installed.
+- **Raw-packet scans** (SYN/ACK/Window/FIN/Xmas/NULL), ARP host discovery, MAC
+  lookup, and OS detection use `scapy` and require **root/administrator
+  privileges**. The `connect` scan works without elevated privileges.
+
+---
+
+## Getting Started
+
+Clone the repository:
+
     git clone https://github.com/kassam-99/Port-Scanner.git
+    cd Port-Scanner
 
-
-Install dependencies
+Install dependencies:
 
     pip install -r requirements.txt
 
-
-### Usage Examples
-
-
-    cd Port-Scanner
+Run the scanner:
 
     python PortScanner.py
+
+Raw-packet scan types require elevated privileges, e.g.:
+
+    sudo python PortScanner.py
+
+---
+
+## Usage
+
+The tool runs an interactive menu:
+
+1. **Scan Ports** — prompts for the parameters below.
+2. **Show Usage Examples** — prints worked examples for every option.
+3. **Exit**
+
+### Scan parameters
+
+| Parameter   | Description | Example values |
+|-------------|-------------|----------------|
+| Targets     | IP, domain, CIDR subnet, comma-separated list, or `file:hosts.txt` | `127.0.0.1`, `example.com`, `192.168.1.0/24` |
+| Ports       | Comma list, ranges, named services, or keywords | `80,443`, `1-1024`, `http,ssh`, `all_common_ports`, `full_range`, `well_known`, `registered`, `dynamic` |
+| Transport   | Transport layer | `tcp`, `udp`, `all` |
+| Scan type   | Scan technique | `connect`, `syn`, `ack`, `window`, `fin`, `xmas`, `null`, `all` |
+| Timeout     | Per-probe timeout in seconds | `2` |
+| Retries     | Connect-scan retry count | `3` |
+| Timing      | Nmap-style timing template | `T0`–`T5` |
+| Verbose     | Print detailed output | `True` / `False` |
+| Save report | Write CSV/TXT/JSON reports | `True` / `False` |
+
+### Example (authorized localhost scan)
+
+    $ python PortScanner.py
+    [>] Enter your choice: 1
+    [>] Targets: 127.0.0.1
+    [>] Ports: 22,80,443
+    [>] Transport (tcp/udp/all): tcp
+    [>] Scan type: connect
+    [>] Timeout (seconds): 2
+    [>] Retries: 3
+    [>] Timing (T0-T5): T3
+    [>] Verbose (True/False): True
+    [>] Save report to file (True/False): False
+
+Targets can also be loaded from a file (one host per line):
+
+    [>] Targets: file:hosts.txt
+
+---
+
+## Reports
+
+When "Save report to file" is enabled, the scanner writes three files:
+
+- `ReportCSV.csv`
+- `ReportText.txt`
+- `ReportJSON.json`
+
+(Existing files are never overwritten; a numeric suffix is appended.)
+
+---
+
+## Contributing
+
+Contributions, bug reports, and feature requests are welcome. Please keep this
+project a **legitimate network utility** — contributions that add exploitation,
+evasion, or mass-targeting capabilities will not be accepted. Fork the
+repository, make your changes, and submit a pull request.
+
+## License
+
+This project is open source. See the repository for license details.

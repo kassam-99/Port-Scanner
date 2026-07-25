@@ -111,18 +111,27 @@ class Report_Generator:
             if filename is None:
                 filename = self._get_user_filename(self.default_name_json, '.json')
             filename = self._get_unique_filename(filename)
+            if not Data:
+                print("[!] No scan data to write.")
+                return
+            print("[>] Writing data to JSON file...")
+            # Embed metadata inside the JSON object so the output stays valid
+            # JSON (writing plain-text metadata before json.dump would corrupt it).
+            report = {
+                "metadata": {
+                    "generated_on": datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                    "generated_by": os.getlogin(),
+                    "hostname": os.uname().nodename,
+                    "os": f"{os.uname().sysname} {os.uname().release}",
+                },
+                "results": Data,
+            }
             with open(filename, 'w') as jsonfile:
-                self._add_metadata(jsonfile)
-                if not Data:
-                    print("[!] No scan data to write.")
-                    return
-                print("[>] Writing data to JSON file...")
-                
-                json.dump(Data, jsonfile, indent=4)
-                
+                json.dump(report, jsonfile, indent=4)
+
             full_path = os.path.abspath(filename)
-            print("[>] Data writing completed.")            
-            print(f"[+] Report generated successfully in TXT format: {filename}")
+            print("[>] Data writing completed.")
+            print(f"[+] Report generated successfully in JSON format: {filename}")
             print(f"[+] Total records written: {len(Data)}")    
             print(f"[+] Path of {filename}: {full_path}")
 

@@ -4,35 +4,36 @@ import socket
 import ssl
 import threading
 import time
-from queue import Queue
+from queue import Queue, Empty
 from typing import Dict, List, Optional, Tuple
 import ipaddress
 import requests
 import scapy.all as scapy
-from bs4 import BeautifulSoup
 from ReportGenerator import Report_Generator
 
 
 
-PORTScannerLogo = """
-\033[35m
- /$$$$$$$                       /$$            /$$$$$$                                                             
-| $$__  $$                     | $$           /$$__  $$                                                            
-| $$  \ $$ /$$$$$$   /$$$$$$  /$$$$$$        | $$  \__/  /$$$$$$$  /$$$$$$  /$$$$$$$  /$$$$$$$   /$$$$$$   /$$$$$$ 
+# The ANSI colour codes need escape-interpretation, but the ASCII-art banner
+# contains literal backslashes; keep the art as a raw string to avoid
+# SyntaxWarnings for invalid escape sequences.
+PORTScannerLogo = "\n\033[35m\n" + r"""
+ /$$$$$$$                       /$$            /$$$$$$
+| $$__  $$                     | $$           /$$__  $$
+| $$  \ $$ /$$$$$$   /$$$$$$  /$$$$$$        | $$  \__/  /$$$$$$$  /$$$$$$  /$$$$$$$  /$$$$$$$   /$$$$$$   /$$$$$$
 | $$$$$$$//$$__  $$ /$$__  $$|_  $$_/        |  $$$$$$  /$$_____/ |____  $$| $$__  $$| $$__  $$ /$$__  $$ /$$__  $$
 | $$____/| $$  \ $$| $$  \__/  | $$           \____  $$| $$        /$$$$$$$| $$  \ $$| $$  \ $$| $$$$$$$$| $$  \__/
-| $$     | $$  | $$| $$        | $$ /$$       /$$  \ $$| $$       /$$__  $$| $$  | $$| $$  | $$| $$_____/| $$      
-| $$     |  $$$$$$/| $$        |  $$$$/      |  $$$$$$/|  $$$$$$$|  $$$$$$$| $$  | $$| $$  | $$|  $$$$$$$| $$      
-|__/      \______/ |__/         \___/         \______/  \_______/ \_______/|__/  |__/|__/  |__/ \_______/|__/      
-\033[0m
+| $$     | $$  | $$| $$        | $$ /$$       /$$  \ $$| $$       /$$__  $$| $$  | $$| $$  | $$| $$_____/| $$
+| $$     |  $$$$$$/| $$        |  $$$$/      |  $$$$$$/|  $$$$$$$|  $$$$$$$| $$  | $$| $$  | $$|  $$$$$$$| $$
+|__/      \______/ |__/         \___/         \______/  \_______/ \_______/|__/  |__/|__/  |__/ \_______/|__/
+""" + "\033[0m" + """
 
-Author: Kassam Dakhlalah               
-Github: kassam-99                      
-Version: 3.0, 8th June 2024               
+Author: Kassam Dakhlalah
+Github: kassam-99
+Version: 3.0, 8th June 2024
 This project is open source
-For any information on editing         
-the project, please refer to PortScanner.txt                                   
-                                                       
+For any information on editing
+the project, please refer to PortScanner.txt
+
 """
 
 class NetworkConfig:
@@ -356,6 +357,8 @@ class PortScanner(NetworkConfig):
                 if "-" in port:
                     try:
                         start, end = map(int, port.split("-"))
+                        if start > end:  # accept ranges given in reverse order
+                            start, end = end, start
                         ports_list.extend(range(start, end + 1))
                     except ValueError:
                         self.log(f"Invalid port range format: {port}")
@@ -522,34 +525,36 @@ class PortScanner(NetworkConfig):
     
             # UDP banner grabbing (specific services only)
             elif self.transport_layer == "udp":
-                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                sock.settimeout(self.timeout)
-    
-                if port == 161:  # SNMP v1 request
-                    # Simple SNMP GET request packet (community string: "public")
-                    snmp_packet = bytes.fromhex("30 26 02 01 01 04 06 70 75 62 6c 69 63 a0 19 02 04 70 69 6e 67 02 01 00 02 01 00 30 0b 30 09 06 05 2b 06 01 02 01 05 00")
-                    sock.sendto(snmp_packet, (target, port))
-                    data, _ = sock.recvfrom(1024)
-                    return data.decode(errors="ignore").strip()
-    
-                elif port == 123:  # NTP
-                    ntp_data = b'\x1b' + 47 * b'\0'
-                    sock.sendto(ntp_data, (target, port))
-                    data, _ = sock.recvfrom(512)
-                    return "NTP response received" if data else "No response"
-    
-                elif port == 53:  # DNS (send a dummy query)
-                    dns_query = bytes.fromhex("aa aa 01 00 00 01 00 00 00 00 00 00 03 77 77 77 06 67 6f 6f 67 6c 65 03 63 6f 6d 00 00 01 00 01")
-                    sock.sendto(dns_query, (target, port))
-                    data, _ = sock.recvfrom(1024)
-                    return "DNS response received" if data else "No response"
-    
-                else:
-                    # Generic UDP probe
-                    sock.sendto(b"\x00", (target, port))
-                    data, _ = sock.recvfrom(512)
-                    return data.decode(errors="ignore").strip()
-    
+                # Use a context manager so the datagram socket is always closed,
+                # even when recvfrom() times out and raises.
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                    sock.settimeout(self.timeout)
+
+                    if port == 161:  # SNMP v1 request
+                        # Simple SNMP GET request packet (community string: "public")
+                        snmp_packet = bytes.fromhex("30 26 02 01 01 04 06 70 75 62 6c 69 63 a0 19 02 04 70 69 6e 67 02 01 00 02 01 00 30 0b 30 09 06 05 2b 06 01 02 01 05 00")
+                        sock.sendto(snmp_packet, (target, port))
+                        data, _ = sock.recvfrom(1024)
+                        return data.decode(errors="ignore").strip()
+
+                    elif port == 123:  # NTP
+                        ntp_data = b'\x1b' + 47 * b'\0'
+                        sock.sendto(ntp_data, (target, port))
+                        data, _ = sock.recvfrom(512)
+                        return "NTP response received" if data else "No response"
+
+                    elif port == 53:  # DNS (send a dummy query)
+                        dns_query = bytes.fromhex("aa aa 01 00 00 01 00 00 00 00 00 00 03 77 77 77 06 67 6f 6f 67 6c 65 03 63 6f 6d 00 00 01 00 01")
+                        sock.sendto(dns_query, (target, port))
+                        data, _ = sock.recvfrom(1024)
+                        return "DNS response received" if data else "No response"
+
+                    else:
+                        # Generic UDP probe
+                        sock.sendto(b"\x00", (target, port))
+                        data, _ = sock.recvfrom(512)
+                        return data.decode(errors="ignore").strip()
+
         except Exception as e:
             self.log(f"UDP banner grab error for {target}:{port} - {e}")
             return "Unknown"
@@ -649,42 +654,49 @@ class PortScanner(NetworkConfig):
 
 
     def worker(self, target: str, scan_type: str) -> None:
-        while not self.queue.empty():
-            port = self.queue.get()
-    
-            if scan_type == "connect":
-                result = self.connect_scan(target, port)
-                state = "open" if result else "closed"
-            elif scan_type == "syn":
-                state = self.syn_scan(target, port)
-            elif scan_type == "ack":
-                state = self.ack_scan(target, port)
-            elif scan_type == "window":
-                state = self.window_scan(target, port)
-            elif scan_type == "fin":
-                state = self.fin_scan(target, port)
-            elif scan_type == "xmas":
-                state = self.xmas_scan(target, port)
-            elif scan_type == "null":
-                state = self.null_scan(target, port)
-            else:
-                self.log(f"Unknown scan type: {scan_type}")
-                self.queue.task_done()
-                continue
-    
-            with self.lock:
-                if state == "open" and port not in self.results:
-                    self.results.append(port)
-                    self.log(f"{target}:{port} is open ({scan_type})")
-                elif state == "closed":
-                    self.log(f"{target}:{port} is closed ({scan_type})")
-                elif state == "filtered":
-                    self.log(f"{target}:{port} is filtered ({scan_type})")
-                elif state == "unfiltered":
-                    self.log(f"{target}:{port} is unfiltered ({scan_type})")
+        # Use get_nowait() rather than checking empty() then get(): the
+        # empty()/get() pair is racy because another thread can drain the last
+        # item between the two calls, leaving get() to block forever.
+        while True:
+            try:
+                port = self.queue.get_nowait()
+            except Empty:
+                break
+
+            try:
+                if scan_type == "connect":
+                    result = self.connect_scan(target, port)
+                    state = "open" if result else "closed"
+                elif scan_type == "syn":
+                    state = self.syn_scan(target, port)
+                elif scan_type == "ack":
+                    state = self.ack_scan(target, port)
+                elif scan_type == "window":
+                    state = self.window_scan(target, port)
+                elif scan_type == "fin":
+                    state = self.fin_scan(target, port)
+                elif scan_type == "xmas":
+                    state = self.xmas_scan(target, port)
+                elif scan_type == "null":
+                    state = self.null_scan(target, port)
                 else:
-                    self.log(f"{target}:{port} scan returned {state} ({scan_type})")
-            self.queue.task_done()
+                    self.log(f"Unknown scan type: {scan_type}")
+                    continue
+
+                with self.lock:
+                    if state == "open" and port not in self.results:
+                        self.results.append(port)
+                        self.log(f"{target}:{port} is open ({scan_type})")
+                    elif state == "closed":
+                        self.log(f"{target}:{port} is closed ({scan_type})")
+                    elif state == "filtered":
+                        self.log(f"{target}:{port} is filtered ({scan_type})")
+                    elif state == "unfiltered":
+                        self.log(f"{target}:{port} is unfiltered ({scan_type})")
+                    else:
+                        self.log(f"{target}:{port} scan returned {state} ({scan_type})")
+            finally:
+                self.queue.task_done()
 
 
 
@@ -885,8 +897,16 @@ class PortScannerEngine(PortScanner):
                 ports = self.get_user_input("Ports (e.g., 80,443, 1-100 or all_tcp_only/all_udp_only/all_common_ports/full_range/well_known/registered/dynamic)", "80,443")
                 transport = self.get_user_input("Transport (tcp/udp/all)", "tcp")
                 scan_type = self.get_user_input("Scan type (connect/syn/ack/window/fin/xmas/null/all)", "syn")
-                timeout = float(self.get_user_input("Timeout (seconds)", "2"))
-                retries = int(self.get_user_input("Retries", "3"))
+                try:
+                    timeout = float(self.get_user_input("Timeout (seconds)", "2"))
+                except ValueError:
+                    print("[\033[33m!\033[0m] Invalid timeout, using default 2.0")
+                    timeout = 2.0
+                try:
+                    retries = int(self.get_user_input("Retries", "3"))
+                except ValueError:
+                    print("[\033[33m!\033[0m] Invalid retries, using default 3")
+                    retries = 3
                 timing = self.get_user_input("Timing (T0-T5)", "T3")
                 verbose_input = self.get_user_input("Verbose (True/False)", "True")
                 save_input = self.get_user_input("Save report to file (True/False)", "False")
